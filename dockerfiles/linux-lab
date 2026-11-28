@@ -1,0 +1,32 @@
+# The Linux Lab disk (eritik.vercel.app/tools/linux-lab): Debian for the browser
+# (CheerpX runs i386 Linux). Tools the lessons use, a normal user with sudo.
+FROM --platform=linux/386 docker.io/i386/debian:buster
+ARG DEBIAN_FRONTEND=noninteractive
+
+# Buster is end-of-life: use the archived mirrors.
+RUN echo "deb [trusted=yes] http://archive.debian.org/debian buster main contrib non-free" > /etc/apt/sources.list && \
+    echo "deb [trusted=yes] http://archive.debian.org/debian-security buster/updates main" >> /etc/apt/sources.list
+
+RUN apt-get clean && apt-get update && apt-get -y upgrade && \
+    apt-get -y install --no-install-recommends \
+      bash-completion less vim nano tree man-db manpages file \
+      procps psmisc htop findutils grep sed gawk coreutils bc \
+      tar gzip bzip2 xz-utils zip unzip \
+      python3 sudo cron jq ncal tzdata \
+      cowsay fortune-mod && \
+    apt-get clean && rm -rf /var/lib/apt/lists/*
+
+RUN useradd -m -s /bin/bash user && echo "user:password" | chpasswd && echo 'root:password' | chpasswd && \
+    echo "user ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/user && chmod 440 /etc/sudoers.d/user
+
+# A friendly prompt and a welcome line.
+RUN printf '%s\n' \
+  'export PS1="\[\e[1;32m\]\u@linux-lab\[\e[0m\]:\[\e[1;34m\]\w\[\e[0m\]\$ "' \
+  'export PATH="$PATH:/usr/games"' \
+  'alias ll="ls -alF" la="ls -A" l="ls -CF"' \
+  'echo "Welcome to the Linux Lab — a real Debian running in your browser. Try: ls, pwd, man ls"' \
+  >> /home/user/.bashrc && chown user:user /home/user/.bashrc
+
+WORKDIR /home/user/
+ENV HOME="/home/user" TERM="xterm" USER="user" SHELL="/bin/bash" EDITOR="nano" LANG="C.UTF-8"
+CMD [ "/bin/bash", "--login" ]

@@ -1,0 +1,67 @@
+name: Build the Linux Lab disk
+
+# Builds dockerfiles/linux-lab into an ext2 disk image, splits it into 128 KB
+# chunks (what CheerpX's GitHubDevice reads) and publishes them on GitHub
+# Pages, with latest.json naming the current image.
+# Adapted from leaningtech/webvm's deploy workflow (Apache-2.0).
+on:
+  push:
+    branches: [main]
+    paths: ['dockerfiles/**', '.github/workflows/build.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      TAG: linux-lab-disk
+      IMAGE_SIZE: 900M
+      DEPLOY_DIR: /tmp/deploy
+    steps:
+      - uses: actions/checkout@v4
+      - name: Image name
+        run: echo "IMAGE_NAME=linux-lab_$(date +%Y%m%d)_${{ github.run_id }}.ext2" >> $GITHUB_ENV
+      - run: mkdir -p $DEPLOY_DIR
+      - name: Build the i386 image
+        run: docker build . --tag $TAG --file dockerfiles/linux-lab --platform=i386
+      - name: Start a container to export
+        run: |
+          docker run --dns 8.8.8.8 -d $TAG sleep 600
+          echo "CONTAINER_ID=$(docker ps -aq | head -1)" >> $GITHUB_ENV
+      - name: Create the ext2 image from the container
+        run: |
+          sudo fallocate -l $IMAGE_SIZE $IMAGE_NAME
+          sudo mkfs.ext2 -r 0 $IMAGE_NAME
+          sudo mount -o loop -t ext2 $IMAGE_NAME /mnt/
+          sudo docker cp -a ${CONTAINER_ID}:/ /mnt/
+          # docker cp doesn't keep owners: give the user back their home.
+          sudo chown -R 1000:1000 /mnt/home/user
+          sudo umount /mnt/
+      - name: Split into chunks
+        run: |
+          split $IMAGE_NAME $DEPLOY_DIR/$IMAGE_NAME.c -a 6 -b 128k -x --additional-suffix=.txt
+          stat -c%s $IMAGE_NAME > $DEPLOY_DIR/$IMAGE_NAME.meta
+          printf '{"image":"%s","built":"%s"}\n' "$IMAGE_NAME" "$(date -u +%FT%TZ)" > $DEPLOY_DIR/latest.json
+          echo "<!doctype html><title>Linux Lab disk</title><p>Disk image for <a href=https://eritik.vercel.app/tools/linux-lab>the Linux Lab</a>." > $DEPLOY_DIR/index.html
+          ls $DEPLOY_DIR | wc -l
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: /tmp/deploy
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
