@@ -1,5 +1,5 @@
 bash-completion less vim nano tree man-db manpages file
 procps psmisc htop findutils grep sed gawk coreutils bc
 tar gzip bzip2 xz-utils zip unzip
-python3 sudo cron jq ncal tzdata passwd locales
+python3 sudo cron jq bsdmainutils tzdata passwd locales
 cowsay fortune-mod
