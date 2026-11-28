@@ -32,7 +32,7 @@ jobs:
         run: echo "IMAGE_NAME=linux-lab_$(date +%Y%m%d)_${{ github.run_id }}.ext2" >> $GITHUB_ENV
       - run: mkdir -p $DEPLOY_DIR
       - name: Build the i386 image
-        run: docker build . --tag $TAG --file dockerfiles/linux-lab --platform=i386
+        run: docker build . --network=host --tag $TAG --file dockerfiles/linux-lab --platform=i386
       - name: Start a container to export
         run: |
           docker run --dns 8.8.8.8 -d $TAG sleep 600

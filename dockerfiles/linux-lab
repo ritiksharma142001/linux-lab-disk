@@ -7,7 +7,8 @@ ARG DEBIAN_FRONTEND=noninteractive
 RUN echo "deb [trusted=yes] http://archive.debian.org/debian buster main contrib non-free" > /etc/apt/sources.list && \
     echo "deb [trusted=yes] http://archive.debian.org/debian-security buster/updates main" >> /etc/apt/sources.list
 
-RUN apt-get clean && apt-get update && apt-get -y upgrade && \
+RUN echo 'Acquire::Retries "5";' > /etc/apt/apt.conf.d/80-retries && \
+    apt-get clean && apt-get update && apt-get -y upgrade && \
     apt-get -y install --no-install-recommends \
       bash-completion less vim nano tree man-db manpages file \
       procps psmisc htop findutils grep sed gawk coreutils bc \
