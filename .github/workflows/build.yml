@@ -31,8 +31,17 @@ jobs:
       - name: Image name
         run: echo "IMAGE_NAME=linux-lab_$(date +%Y%m%d)_${{ github.run_id }}.ext2" >> $GITHUB_ENV
       - run: mkdir -p $DEPLOY_DIR
+      - name: Resolve the Debian archive on the runner
+        run: |
+          getent hosts archive.debian.org || true
+          IP=$(getent ahostsv4 archive.debian.org | awk 'NR==1{print $1}')
+          if [ -z "$IP" ]; then IP=$(dig +short @8.8.8.8 archive.debian.org A | grep -E '^[0-9.]+$' | head -1); fi
+          echo "archive.debian.org → $IP"
+          test -n "$IP"
+          echo "ARCHIVE_IP=$IP" >> $GITHUB_ENV
       - name: Build the i386 image
-        run: docker build . --network=host --tag $TAG --file dockerfiles/linux-lab --platform=i386
+        # The build container's DNS has failed for archive.debian.org: give it the address.
+        run: docker build . --add-host archive.debian.org:$ARCHIVE_IP --tag $TAG --file dockerfiles/linux-lab --platform=i386
       - name: Start a container to export
         run: |
           docker run --dns 8.8.8.8 -d $TAG sleep 600
