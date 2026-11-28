@@ -40,8 +40,9 @@ jobs:
       - name: Build the i386 Debian system
         run: |
           PKGS=$(tr -s ' \n' ',' < image/packages.txt | sed 's/^,//; s/,$//')
-          KEYRING=/usr/share/keyrings/debian-archive-removed-keys.gpg
-          [ -f "$KEYRING" ] || KEYRING=/usr/share/keyrings/debian-archive-keyring.gpg
+          # Buster's signing key is in the active or the "removed" keyring depending on the keyring version.
+          KEYRING=/tmp/debian-keys.gpg
+          cat /usr/share/keyrings/debian-archive-keyring.gpg /usr/share/keyrings/debian-archive-removed-keys.gpg 2>/dev/null > $KEYRING
           sudo debootstrap --arch=i386 --variant=minbase --include="$PKGS" --keyring="$KEYRING" buster /tmp/rootfs http://archive.debian.org/debian
           printf 'deb http://archive.debian.org/debian buster main\n' | sudo tee /tmp/rootfs/etc/apt/sources.list
           sudo cp image/setup.sh /tmp/rootfs/tmp/setup.sh
