@@ -1,13 +1,13 @@
 name: Build the Linux Lab disk
 
-# Builds dockerfiles/linux-lab into an ext2 disk image, splits it into 128 KB
+# Builds a Debian (i386) system from image/ into an ext2 disk image, splits it into 128 KB
 # chunks (what CheerpX's GitHubDevice reads) and publishes them on GitHub
 # Pages, with latest.json naming the current image.
 # Adapted from leaningtech/webvm's deploy workflow (Apache-2.0).
 on:
   push:
     branches: [main]
-    paths: ['dockerfiles/**', '.github/workflows/build.yml']
+    paths: ['image/**', '.github/workflows/build.yml']
   workflow_dispatch:
 
 permissions:
@@ -23,7 +23,6 @@ jobs:
   build:
     runs-on: ubuntu-latest
     env:
-      TAG: linux-lab-disk
       IMAGE_SIZE: 900M
       DEPLOY_DIR: /tmp/deploy
     steps:
@@ -31,29 +30,29 @@ jobs:
       - name: Image name
         run: echo "IMAGE_NAME=linux-lab_$(date +%Y%m%d)_${{ github.run_id }}.ext2" >> $GITHUB_ENV
       - run: mkdir -p $DEPLOY_DIR
-      - name: Resolve the Debian archive on the runner
+      # 32-bit programs can't open network sockets inside Docker on these
+      # runners, so the system is assembled with debootstrap: the 64-bit host
+      # downloads every package (signatures checked with Debian's keys) and the
+      # i386 programs only run offline to unpack and configure.
+      - name: Install debootstrap
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq debootstrap debian-archive-keyring
+      - name: Build the i386 Debian system
         run: |
-          getent hosts archive.debian.org || true
-          IP=$(getent ahostsv4 archive.debian.org | awk 'NR==1{print $1}')
-          if [ -z "$IP" ]; then IP=$(dig +short @8.8.8.8 archive.debian.org A | grep -E '^[0-9.]+$' | head -1); fi
-          echo "archive.debian.org → $IP"
-          test -n "$IP"
-          echo "ARCHIVE_IP=$IP" >> $GITHUB_ENV
-      - name: Build the i386 image
-        # The build container's DNS has failed for archive.debian.org: give it the address.
-        run: docker build . --add-host archive.debian.org:$ARCHIVE_IP --tag $TAG --file dockerfiles/linux-lab --platform=i386
-      - name: Start a container to export
-        run: |
-          docker run --dns 8.8.8.8 -d $TAG sleep 600
-          echo "CONTAINER_ID=$(docker ps -aq | head -1)" >> $GITHUB_ENV
-      - name: Create the ext2 image from the container
+          PKGS=$(tr -s ' \n' ',' < image/packages.txt | sed 's/^,//; s/,$//')
+          KEYRING=/usr/share/keyrings/debian-archive-removed-keys.gpg
+          [ -f "$KEYRING" ] || KEYRING=/usr/share/keyrings/debian-archive-keyring.gpg
+          sudo debootstrap --arch=i386 --variant=minbase --include="$PKGS" --keyring="$KEYRING" buster /tmp/rootfs http://archive.debian.org/debian
+          printf 'deb http://archive.debian.org/debian buster main\n' | sudo tee /tmp/rootfs/etc/apt/sources.list
+          sudo cp image/setup.sh /tmp/rootfs/tmp/setup.sh
+          sudo chroot /tmp/rootfs /bin/bash /tmp/setup.sh
+          sudo rm /tmp/rootfs/tmp/setup.sh
+          sudo du -sh /tmp/rootfs
+      - name: Create the ext2 image
         run: |
           sudo fallocate -l $IMAGE_SIZE $IMAGE_NAME
           sudo mkfs.ext2 -r 0 $IMAGE_NAME
           sudo mount -o loop -t ext2 $IMAGE_NAME /mnt/
-          sudo docker cp -a ${CONTAINER_ID}:/ /mnt/
-          # docker cp doesn't keep owners: give the user back their home.
-          sudo chown -R 1000:1000 /mnt/home/user
+          sudo cp -a /tmp/rootfs/. /mnt/
           sudo umount /mnt/
       - name: Split into chunks
         run: |
