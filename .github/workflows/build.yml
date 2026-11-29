@@ -24,7 +24,7 @@ jobs:
     # mkfs.ext2 -r 0 (the plain revision-0 ext2 WebVM uses for CheerpX) was removed in newer e2fsprogs.
     runs-on: ubuntu-22.04
     env:
-      IMAGE_SIZE: 950M
+      IMAGE_SIZE: 600M
       DEPLOY_DIR: /tmp/deploy
     steps:
       - uses: actions/checkout@v4
